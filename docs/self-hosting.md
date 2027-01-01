@@ -481,7 +481,9 @@ Two alternatives, and why they are not the default:
 - **Authentication at the ingress** (basic auth, Cloudflare Access) is a
   stronger wall, and across the whole hostname it costs the property worth
   keeping: friends would need credentials before they could tap a link. Across
-  a _second_ hostname it costs nothing, which is the next section.
+  a _second_ hostname it costs nothing, which is the next section. It also
+  costs nothing on [one hostname](#on-one-hostname) if the proxy can leave the
+  room paths public.
 
 ### Getting the button back, on a hostname only you can reach
 
@@ -540,13 +542,61 @@ this is dashboard work and one `.env` line — no new container.
 5. **Leave the public hostname alone.** No Access application on it, or friends
    meet a login page.
 
-Scope the application to the hostname, never to a path on the shared one.
-Access matches a path as a prefix and cannot see the HTTP method, so an
-application on `/api/rooms` would also swallow `/api/rooms/<id>/swipe` and
-every other call a participant makes.
+Do not try to protect only `/api/rooms` on the shared hostname. Access cannot
+see the HTTP method, and a rule that also matches what is below that path
+swallows `/api/rooms/<id>/swipe` and every other call a participant makes. To
+use one hostname, protect all of it and open the room paths, as below.
 
 A session lasts as long as the application's session duration, so signing in is
 something you do occasionally, not every Friday.
+
+#### On one hostname
+
+The start button can live on the public hostname itself, with no second name to
+remember. Access then covers the whole hostname, and only the paths a room
+needs are public. Do these in order, so creation is never open without a login:
+
+1. **Add an Access application** on `quorum.example.org` with an empty path, and
+   the same identity provider and `Allow` policy as above, listing everyone who
+   may start a room.
+2. **Make these paths public**, either as public path overrides on that
+   application or as a second application with a `Bypass` policy for
+   `Everyone`:
+
+   | Path                            | What needs it                   |
+   | ------------------------------- | ------------------------------- |
+   | `/join/*`, `/host/*`            | invite and host links           |
+   | `/api/invites/*`, `/api/host/*` | opening and joining a room      |
+   | `/api/rooms/*`                  | voting, results, host controls  |
+   | `/api/instance`, `/api/catalog` | source link and provider notice |
+   | `/assets/*`                     | the page's script and styles    |
+   | `/privacy`                      | the privacy notice              |
+
+   **Never make `/api/rooms` itself public.** Without the `/*` it is the
+   endpoint that creates rooms.
+
+3. **Check the wall** while creation is still closed:
+
+   ```sh
+   scripts/check-access.sh https://quorum.example.org
+   ```
+
+   Every line must read `ok`. A zone rule that challenges visitors, such as
+   Managed Challenge, answers first and makes the check fail.
+
+4. **Open creation** by naming the public hostname as the operator one, then
+   restart Quorum and run the check again:
+
+   ```sh
+   QUORUM_ROOM_CREATION=operator
+   QUORUM_OPERATOR_HOSTNAME=quorum.example.org
+   QUORUM_PUBLIC_URL=https://quorum.example.org
+   ```
+
+Keeping `operator` rather than `public` means any other hostname routed to the
+container stays closed. From here on the Access application is the only thing
+between strangers and the start button: do not remove it while this setting is
+in place, and run the check after every upgrade.
 
 ## Running alongside other services
 
