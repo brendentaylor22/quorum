@@ -30,6 +30,8 @@ literal `Host` header and never `X-Forwarded-Host`, which a client controls.
 `GET /api/instance` answers for the same hostname, so `roomCreation` describes
 the door that was knocked on, and carries `publicUrl` on an operator hostname
 so the client can send a new host to the hostname its guests can reach.
+The two hostnames may be the same one, when the proxy protects all of it except
+the [room paths](self-hosting.md#on-one-hostname).
 `/continue` opens the next round from a completed room.
 
 ## Unauthenticated
